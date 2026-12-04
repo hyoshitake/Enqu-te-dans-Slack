@@ -1,6 +1,6 @@
 # Slackアンケート管理システム
 
-Slackワークスペース内でアンケートの作成、回答、リマインド、回答状況の確認を行うシステムです。現在は仕様・構成の検討段階であり、アプリケーションはまだ実装されていません。
+Slackワークスペース内でアンケートの作成、回答、リマインド、回答状況の確認を行うシステムです。現在は画面表示時にバックエンドからハッシュを取得するサンプルを実装しています。アンケート機能は未実装です。
 
 ## 想定規模と構成
 
@@ -63,4 +63,34 @@ D1を回答の正本とし、Google Sheetsへ同期します。同期状態を�
 
 ## セットアップ
 
-実装前のため、開発環境の構築手順や実行コマンドは未定です。Slackアプリ、Cloudflare、Google Sheets APIとサービスアカウントの設定手順は、実装時に追加します。秘密情報をリポジトリに保存しないでください。
+Docker ComposeでWranglerとローカルDB確認用コンテナを起動します。ローカルD1は独立したDBサーバーではなく、Wranglerが管理するSQLiteデータです。2つのコンテナは永続ボリュームを共有し、DB確認用コンテナからは読み取り専用です。
+
+```bash
+docker compose up -d --build
+
+# マイグレーションを作成・確認・適用
+docker compose exec wrangler wrangler d1 migrations create DB add_example
+docker compose exec wrangler wrangler d1 migrations list DB --local --persist-to /d1-state
+docker compose exec wrangler wrangler d1 migrations apply DB --local --persist-to /d1-state
+
+# ローカルD1のテーブル一覧を確認
+docker compose exec wrangler wrangler d1 execute DB --local --persist-to /d1-state --command "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+
+# SQLiteの制約テスト
+docker compose exec local-db python -m unittest discover -s tests -v
+```
+
+起動後、`http://localhost:5173` でサンプル画面を開けます。画面表示時に `/api/hash` を呼び出し、バックエンドで生成したSHA-256ハッシュを表示します。ViteがAPIリクエストをローカルのWorkersへ転送します。これは開発用構成です。
+
+初期スキーマは `migrations/0001_initial_schema.sql` で管理します。制約テストは別のインメモリSQLiteで実行し、D1固有の動作は検証しません。ローカルD1のデータはコンテナを停止してもボリュームに残ります。リモートDBに適用する前に`wrangler.jsonc`の接続先を確認してください。Slackアプリ、Cloudflare、Google Sheets APIとサービスアカウントの設定手順は、実装時に追加します。秘密情報をリポジトリに保存しないでください。
+
+### GitHub Actionsによるマイグレーション
+
+PRと`main`へのpushでSQLite制約テストとローカルD1への適用を検証します。検証成功後、`main`へのpushまたは`main`を選択した手動実行で本番D1に未適用のマイグレーションを適用します。本番処理は同時に実行されません。
+
+事前にGitHubの`production`環境（またはリポジトリ）のSecretsに以下を登録してください。
+
+- `CLOUDFLARE_API_TOKEN`：対象アカウントのD1を編集できるAPIトークン。
+- `CLOUDFLARE_ACCOUNT_ID`：対象のCloudflareアカウントID。
+
+`wrangler.jsonc`の`DB`には本番DBの名前とIDを設定します。適用済みマイグレーションは編集せず、新しいSQLファイルを追加します。CIでは確認プロンプトなしで本番DBに適用されるため、変更はPRで確認してください。GitHubの`production`環境に承認ルールが設定されている場合は、そのルールに従います。

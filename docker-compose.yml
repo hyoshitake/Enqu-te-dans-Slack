@@ -1,0 +1,49 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html:ro
+      - ./frontend/vite.config.js:/app/vite.config.js:ro
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/wrangler/Dockerfile
+    working_dir: /workspace
+    command: wrangler dev --ip 0.0.0.0 --port 8787 --persist-to /d1-state
+    volumes:
+      - .:/workspace
+      - d1_state:/d1-state
+    environment:
+      WRANGLER_SEND_METRICS: "false"
+
+  wrangler:
+    build:
+      context: .
+      dockerfile: docker/wrangler/Dockerfile
+    working_dir: /workspace
+    command: sleep infinity
+    volumes:
+      - .:/workspace
+      - d1_state:/d1-state
+    environment:
+      WRANGLER_SEND_METRICS: "false"
+
+  local-db:
+    image: python:3.13-alpine
+    working_dir: /workspace
+    command: sleep infinity
+    volumes:
+      - .:/workspace:ro
+      - d1_state:/d1-state:ro
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+
+volumes:
+  d1_state:

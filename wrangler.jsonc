@@ -1,0 +1,13 @@
+{
+  "name": "slack-survey",
+  "main": "backend/index.js",
+  "compatibility_date": "2026-01-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "slack-survey",
+      "database_id": "0febed5d-596f-4584-9aa2-4d1b4d27f7d6",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
